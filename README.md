@@ -245,7 +245,7 @@ The reviews endpoint must answer `/reviews?skus=A,B` with one list per SKU, in t
 - **Purge after a mesh change:** `aio api-mesh:cache:purge -a`, or your CDN's purge. An update does not purge: a cached query kept answering `HIT` after one.
 - **CORS is not access control.** A request with any `Origin` I sent got the configured origin back, so a browser blocks it, but the query still ran. The preflight answer had `Access-Control-Allow-Credentials: true`, which was not configured.
 - **A failing source:** a source answering 500 gave an HTTP 500 from the mesh with all products still in the body, `externalReviews: null` on each simple product and one error for each. A source answering 200 with invalid JSON gave HTTP 200 and the same body. Each error's `extensions` held the full source URL and the source's error text. The error answer still carried the source's `Cache-Control`.
-- **A slow source:** the mesh waited 55 seconds for the reviews source and returned everything (Runtime's 60-second limit stopped the test). A `timeout` property is rejected at create in the `JsonSchema` handler (`Unsupported property timeout used in /meshConfig/sources/1/handler/JsonSchema`), the `graphql` handler and an `openapi` source, and Adobe's handler docs list no timeout option: time out inside the source and in the client.
+- **A slow source:** the mesh waited 55 seconds for the reviews source and returned everything (Runtime's 60-second limit stopped the test). A `timeout` property is rejected at create in the `JsonSchema` handler (`Unsupported property timeout used in /meshConfig/sources/1/handler/JsonSchema`), the `graphql` handler and an `openapi` source, and Adobe's handler docs list no timeout option: time out inside the source and in the client. Adobe's [mesh security page](https://developer.adobe.com/graphql-mesh-gateway/mesh/security) documents a 60-second timeout on all mesh requests; this test did not reach it.
 - **`includeHTTPDetails`** exposes each source's request and response headers and the caller's IP address. Turn it off in production.
 
 ## Admin UI SDK (Ep 9)
@@ -298,17 +298,17 @@ On Stage, an error answer from `retry-delivery` (a 502 by the code) reached the 
 
 ### Allowlist and Commerce URL are built in
 
-Adobe documents that `final: true` has no effect when `require-adobe-auth: true` is set ([security guide, Known issue 1](https://developer.adobe.com/app-builder/docs/guides/app_builder_guides/security/)). The page does not say whether a request can then replace an input. Before this fix, `ALLOWED_CLIENT_IDS` and `COMMERCE_BASE_URL` were inputs with `final: true` on `list-alerts`, `mark-handled`, `list-deliveries` and `retry-delivery`, so request parameters could override their defaults. We have not tested that on a deployed action.
+Adobe documents that `final: true` has no effect when `require-adobe-auth: true` is set ([security guide, Known issue 1](https://developer.adobe.com/app-builder/docs/guides/app_builder_guides/security/)). The page does not say whether a request can then replace an input. Before this fix, `ALLOWED_CLIENT_IDS` and `COMMERCE_BASE_URL` were inputs with `final: true` on `list-alerts`, `mark-handled`, `list-deliveries` and `retry-delivery`, so, on our reading, request parameters may have been able to override their defaults. We have not tested that on a deployed action.
 
-The fix: `ALLOWED_CLIENT_IDS` and `COMMERCE_BASE_URL` now come from `.env` at build time. `actions/webpack-config.cjs` is a DefinePlugin that writes them into the four bundles, and `actions/build-config.js` reads them. The actions never read them from params. `COMMERCE_TOKEN` stays an input, so even an overridden token can only be sent to the built-in Commerce host. `final` is removed from these four actions.
+The fix: `ALLOWED_CLIENT_IDS` and `COMMERCE_BASE_URL` now come from `.env` at build time. `actions/webpack-config.cjs` is a webpack config that adds a DefinePlugin to write them into the four bundles, and `actions/build-config.js` reads them. The actions never read them from params. `COMMERCE_TOKEN` stays an input, so even an overridden token can only be sent to the built-in Commerce host. `final` is removed from these four actions.
 
 After you change either value in `.env`, run `aio app deploy` again. If `ALLOWED_CLIENT_IDS` is empty, the four actions return 500 (fail closed). If `COMMERCE_BASE_URL` is empty, `retry-delivery` returns 500 when it has to call Commerce (a `dead` row).
 
-`aio app dev` uses the same build, so it picks up the values too.
+`aio app dev` calls the same build function as `aio app build` (read in the aio-cli-plugin-app-dev source, not run), so it should pick up the values too.
 
 The generated App Management actions in `src/commerce-extensibility-1/` also use `require-adobe-auth`. Their only input is `LOG_LEVEL`, and they still carry `final: true`; this repo does not change them.
 
-Use the tag for this fix, which is newer than `ep9-admin-ui-sdk-v2.1` (the owner names it when it is created). `ep9-admin-ui-sdk-v2` and `ep9-admin-ui-sdk-v2.1` still have the old pattern: both values as inputs and `final: true`.
+Use the tag for this fix, which is newer than `ep9-admin-ui-sdk-v2.1` (the owner names it when it is created). Older tags still have the old pattern with `final: true`: `ep9-admin-ui-sdk-v2`, `ep9-admin-ui-sdk-v2.1` and `ep11-local-testing` (allowlist, Commerce URL and token as inputs), and `ep10-port-a-module` (Commerce URL and token as inputs, no allowlist).
 
 ## Test helper: fake ERP
 
@@ -365,7 +365,7 @@ Each piece is marked by how far it has been proven:
   - The duplicate-key error text and code, and a second claim after `sent` arriving as an I/O Events delivery.
   - The `dead` state after retries run out (the run inserted `dead` rows by hand), the admin Retry button with Commerce credentials (the run covered only the no-credentials error), the 409 for a `sent` row, a server-to-server credential's token against the allowlist, and `stuck-orders` with real Commerce credentials and a real alert.
   - Ep 7: end-to-end checkout timing (the activation figures above are Runtime only), `required="true"` fail-closed behaviour, the message text shown on the storefront page (the block was seen in the activation and the empty cart, the message was not captured), storefront add-to-cart with `observer.sales_quote_add_item`, and the double firing of both hooks on one storefront add.
-  - API Mesh: how long the mesh waits past 55 seconds, a CDN in front of the mesh with `"cache": false`, real traffic and hit ratios, a mesh in a second workspace, `stale-if-error`, and updating the mesh after a source's schema changes.
+  - API Mesh: whether the documented 60-second timeout is enforced, a CDN in front of the mesh with `"cache": false`, real traffic and hit ratios, a mesh in a second workspace, `stale-if-error`, and updating the mesh after a source's schema changes.
   - The Admin UI extension, v1: Adobe's sample, the page in the admin iframe under local testing (the menu was read, the page was not opened), the self-signed `aio app dev` certificate in a real admin request, and the Refresh selected extensions button on its own.
   - The Admin UI extension, v2: `aclProtected` with the permission check, Adobe Commerce as a Cloud Service (the run was on PaaS), and an upgrade through App Management after a version bump.
   - The build-time allowlist and Commerce URL (see "Allowlist and Commerce URL are built in"): whether a request parameter overrode an input on the deployed v2 actions before the fix (not run on Stage), and the deployed behaviour after the fix, including 403 for a `client_id` that is not on the allowlist (not deployed yet).

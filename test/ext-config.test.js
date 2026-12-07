@@ -82,7 +82,7 @@ test('the allowlist and the Commerce base URL are built into the actions from .e
   }
 })
 
-test('the config really compiles list-alerts and retry-delivery with the .env values in the bundle', async () => {
+test('the config really compiles all four actions with the .env values in the bundle', async () => {
   const os = require('os')
   const cfgPath = path.join(root, v2Dir, 'actions/webpack-config.cjs')
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'ep9-bundle-'))
@@ -93,7 +93,7 @@ test('the config really compiles list-alerts and retry-delivery with the .env va
     jest.resetModules()
     const webpack = require('webpack')
     const base = require(cfgPath)
-    for (const name of ['list-alerts', 'retry-delivery']) {
+    for (const name of names) {
       // What aio-lib-runtime does with the config: entry, node target, commonjs2 output.
       const config = {
         ...base,
