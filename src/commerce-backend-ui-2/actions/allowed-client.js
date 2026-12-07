@@ -1,8 +1,10 @@
 /*
  * Ep 9: second gate for the Admin UI SDK actions, on top of `require-adobe-auth: true`.
  * v1 has no per-action permissions, and any valid Adobe token of the org passes require-adobe-auth. So the action also
- * checks the token's `client_id` (the app that asked for the token) against the ALLOWED_CLIENT_IDS input
- * (comma-separated, from .env). Call it first in each action:
+ * checks the token's `client_id` (the app that asked for the token) against the allowlist built into the bundle
+ * (ALLOWED_CLIENT_IDS in .env, comma-separated, see ./build-config.js). It is not read from params: with
+ * `require-adobe-auth: true` a caller can override action inputs (Adobe, "Known issue 1": `final` has no effect), so a
+ * request-supplied ALLOWED_CLIENT_IDS is ignored. Call it first in each action:
  *   const denied = checkClient(params); if (denied) return denied
  * Answers: 401 token missing or unreadable, 500 allowlist empty (fails closed: nothing is allowed), 403 other client.
  * The token's signature is NOT verified here: require-adobe-auth already validated the token before the action ran.
@@ -11,6 +13,8 @@
  * the owner can read it with `aio rt activation logs` and fill ALLOWED_CLIENT_IDS on the first run. Nothing else from
  * the token is logged.
  */
+const { allowedClientIds } = require('./build-config')
+
 const reply = (statusCode, error) => ({ statusCode, body: { error } })
 
 // The `client_id` claim of the bearer token in the request headers, or null when there is no readable one.
@@ -31,7 +35,7 @@ function clientIdOf (params) {
 function checkClient (params, logger) {
   const clientId = clientIdOf(params)
   if (!clientId) return reply(401, 'unauthorized')
-  const allowed = String(params.ALLOWED_CLIENT_IDS || '').split(',').map(s => s.trim()).filter(Boolean)
+  const allowed = allowedClientIds().split(',').map(s => s.trim()).filter(Boolean)
   if (!allowed.length) {
     if (logger) logger.warn(`ALLOWED_CLIENT_IDS is not set (caller client ${clientId})`)
     return reply(500, 'ALLOWED_CLIENT_IDS is not set')

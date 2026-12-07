@@ -26,12 +26,14 @@ describe.each(names)('StuckOrders/%s', name => {
   test('is a protected web action', () => {
     expect(action.web).toBe('yes')
     expect(action.annotations['require-adobe-auth']).toBe(true)
-    expect(action.annotations.final).toBe(true)
+    expect(action.annotations).not.toHaveProperty('final') // no effect with require-adobe-auth (Adobe, security guide, Known issue 1)
     expect(action.annotations['include-ims-credentials']).toBe(true)
   })
 
-  test('takes the client allowlist as an input', () => {
-    expect(action.inputs.ALLOWED_CLIENT_IDS).toBe('$ALLOWED_CLIENT_IDS')
+  test('takes neither the client allowlist nor the Commerce base URL as an input (both are built into the bundle)', () => {
+    expect(action.inputs).not.toHaveProperty('ALLOWED_CLIENT_IDS')
+    expect(action.inputs).not.toHaveProperty('COMMERCE_BASE_URL')
+    expect(action.inputs.LOG_LEVEL).toBe('info')
   })
 
   test('runs on nodejs:20', () => {
@@ -44,8 +46,35 @@ describe.each(names)('StuckOrders/%s', name => {
   })
 })
 
-test('retry-delivery takes the Commerce inputs (a dead row keeps no order, so Retry fetches it again)', () => {
-  expect(stuck['retry-delivery'].inputs).toMatchObject({ COMMERCE_BASE_URL: '$COMMERCE_BASE_URL', COMMERCE_TOKEN: '$COMMERCE_TOKEN' })
+test('retry-delivery keeps COMMERCE_TOKEN as its only Commerce input (a dead row keeps no order, so Retry fetches it again)', () => {
+  expect(stuck['retry-delivery'].inputs).toMatchObject({ COMMERCE_TOKEN: '$COMMERCE_TOKEN' })
+})
+
+test('the allowlist and the Commerce base URL are built into the actions from .env by a webpack DefinePlugin', () => {
+  const cfgPath = path.join(root, v2Dir, 'actions/webpack-config.cjs')
+  expect(fs.existsSync(cfgPath)).toBe(true)
+  const saved = { a: process.env.ALLOWED_CLIENT_IDS, c: process.env.COMMERCE_BASE_URL }
+  process.env.ALLOWED_CLIENT_IDS = 'client-a,client-b'
+  process.env.COMMERCE_BASE_URL = 'https://shop.example'
+  try {
+    jest.resetModules() // jest has its own module registry: the config reads process.env when it is loaded
+    const cfg = require(cfgPath)
+    const define = cfg.plugins.find(p => p.constructor.name === 'DefinePlugin')
+    expect(define.definitions).toEqual({
+      __ALLOWED_CLIENT_IDS__: '"client-a,client-b"',
+      __COMMERCE_BASE_URL__: '"https://shop.example"'
+    })
+    // Unset in .env: an empty string, so the actions fail closed.
+    delete process.env.ALLOWED_CLIENT_IDS
+    delete process.env.COMMERCE_BASE_URL
+    jest.resetModules()
+    expect(require(cfgPath).plugins[0].definitions).toEqual({ __ALLOWED_CLIENT_IDS__: '""', __COMMERCE_BASE_URL__: '""' })
+  } finally {
+    for (const [k, v] of [['ALLOWED_CLIENT_IDS', saved.a], ['COMMERCE_BASE_URL', saved.c]]) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v
+    }
+    jest.resetModules()
+  }
 })
 
 test('the ops/stuck-orders job keeps include-ims-credentials (it writes stuck_alerts)', () => {

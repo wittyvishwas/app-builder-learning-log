@@ -2,6 +2,12 @@
 # (adobe-commerce-samples/admin-ui-sdk/v2/menu/custom-menu). The four data actions are web actions that need
 # the signed-in admin's Adobe identity (require-adobe-auth). None has a per-action ACL, so each action also checks the
 # token's client_id against ALLOWED_CLIENT_IDS (.env, comma-separated; empty refuses every call).
+# ALLOWED_CLIENT_IDS and COMMERCE_BASE_URL are NOT inputs: they are compiled into the bundle from .env at build time
+# (actions/webpack-config.cjs DefinePlugin, read through actions/build-config.js). Adobe documents that with
+# require-adobe-auth a request can override inputs and `final` has no effect, so a caller could replace an input.
+# Proven on Stage: the actions run with require-adobe-auth and the allowlist as an input. Inferred from Adobe's docs, not
+# yet tested on Stage: that a request param really overrides an input, and that the bundled values reach the build.
+# COMMERCE_TOKEN (retry-delivery) stays an input; an overridden token can only go to the built-in Commerce host.
 web: web-src
 # The [pre-app-build] hooks are auto-generated. Do not remove or manually edit.
 hooks:
@@ -23,45 +29,41 @@ runtimeManifest:
           runtime: 'nodejs:20'
           inputs:
             LOG_LEVEL: info
-            ALLOWED_CLIENT_IDS: $ALLOWED_CLIENT_IDS
           annotations:
             require-adobe-auth: true
             # Gives aio-lib-db the workspace's OAuth credentials (same as sync-log).
             include-ims-credentials: true
-            final: true
+            # No `final: true`: Adobe says it has no effect with require-adobe-auth (security guide, "Known issue 1").
         mark-handled:
           function: actions/mark-handled/index.js
           web: 'yes'
           runtime: 'nodejs:20'
           inputs:
             LOG_LEVEL: info
-            ALLOWED_CLIENT_IDS: $ALLOWED_CLIENT_IDS
           annotations:
             require-adobe-auth: true
             include-ims-credentials: true
-            final: true
+            # No `final: true`: Adobe says it has no effect with require-adobe-auth (security guide, "Known issue 1").
         list-deliveries:
           function: actions/list-deliveries/index.js
           web: 'yes'
           runtime: 'nodejs:20'
           inputs:
             LOG_LEVEL: info
-            ALLOWED_CLIENT_IDS: $ALLOWED_CLIENT_IDS
           annotations:
             require-adobe-auth: true
             include-ims-credentials: true
-            final: true
+            # No `final: true`: Adobe says it has no effect with require-adobe-auth (security guide, "Known issue 1").
         retry-delivery:
           function: actions/retry-delivery/index.js
           web: 'yes'
           runtime: 'nodejs:20'
           inputs:
             LOG_LEVEL: info
-            ALLOWED_CLIENT_IDS: $ALLOWED_CLIENT_IDS
-            # A dead row keeps no order, so Retry fetches it again from Commerce (same inputs as ops/stuck-orders).
-            COMMERCE_BASE_URL: $COMMERCE_BASE_URL
+            # A dead row keeps no order, so Retry fetches it again from Commerce (token as in ops/stuck-orders; the base URL
+            # is built into the bundle).
             COMMERCE_TOKEN: $COMMERCE_TOKEN
           annotations:
             require-adobe-auth: true
             include-ims-credentials: true
-            final: true
+            # No `final: true`: Adobe says it has no effect with require-adobe-auth (security guide, "Known issue 1").

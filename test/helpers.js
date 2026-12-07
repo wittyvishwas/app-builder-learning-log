@@ -229,9 +229,16 @@ const order = {
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
 const tokenFor = claims => `${b64({ alg: 'RS256' })}.${b64(claims)}.sig`
 const authed = (clientId = 'client-a', extra = {}) => ({
-  ALLOWED_CLIENT_IDS: 'client-a',
   __ow_headers: { authorization: `Bearer ${tokenFor({ client_id: clientId })}` },
   ...extra
 })
 
-module.exports = { fakeState, fakeDb, DbError, scriptedFetch, order, tokenFor, authed }
+// The test seam for the build-time constants of the Admin UI actions (actions/build-config.js). The real bundle gets
+// them from a webpack DefinePlugin; jest has none, so this sets the same free identifiers on `global`. Call it in a
+// beforeEach (it resets both values every time); pass `{ allowed: '', base: '' }` for an unset build.
+const bundle = ({ allowed = 'client-a', base = 'https://shop.example/' } = {}) => {
+  global.__ALLOWED_CLIENT_IDS__ = allowed
+  global.__COMMERCE_BASE_URL__ = base
+}
+
+module.exports = { fakeState, fakeDb, DbError, scriptedFetch, order, tokenFor, authed, bundle }

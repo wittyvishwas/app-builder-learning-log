@@ -5,10 +5,13 @@
  *     by increment_id), mapped with the order-sync mapper, and the row goes back to 'retry' with attempts 0;
  *   - a 'sent' row: 409, nothing to retry; no row: 404; order not in Commerce: 404; Commerce failing: 502.
  * The row is never written with a filter that could match a 'sent' row. Same auth and error rules as list-alerts.
+ * Commerce host: COMMERCE_BASE_URL is built into the bundle (build-config.js), never read from params; empty -> 500
+ * without detail. COMMERCE_TOKEN stays an input, so a caller who overrides it can only send it to that host.
  */
 const { Core } = require('@adobe/aio-sdk')
 const libDb = require('@adobe/aio-lib-db')
 const { checkClient } = require('../allowed-client')
+const { commerceBaseUrl } = require('../build-config')
 const { toErpOrder } = require('../../../../actions/order-sync/mapper')
 const { findOneOrNull } = require('../../../../actions/order-sync/store')
 
@@ -16,7 +19,8 @@ const reply = (statusCode, error) => ({ statusCode, body: { error } })
 
 // Commerce's REST order, found by its increment_id; null when there is none.
 async function fetchOrder (params, order) {
-  const base = String(params.COMMERCE_BASE_URL).replace(/\/+$/, '')
+  // Only the base built into the bundle: a request-supplied COMMERCE_BASE_URL is ignored, so the token cannot be redirected.
+  const base = commerceBaseUrl().replace(/\/+$/, '')
   const query = new URLSearchParams({
     'searchCriteria[filter_groups][0][filters][0][field]': 'increment_id',
     'searchCriteria[filter_groups][0][filters][0][value]': order,
@@ -56,6 +60,11 @@ async function main (params) {
       return { statusCode: 200, body: { order, status: 'retry' } }
     }
 
+    // Only a dead row needs Commerce; without a built-in host there is nowhere safe to send the token.
+    if (!commerceBaseUrl()) {
+      logger.error('COMMERCE_BASE_URL is not set (build it into the bundle from .env)')
+      return reply(500, 'internal error')
+    }
     let mapped
     try {
       const found = await fetchOrder(params, order)

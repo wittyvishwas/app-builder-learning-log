@@ -2,20 +2,23 @@
  * Unit tests for the Admin UI actions' client_id allowlist (src/commerce-backend-ui-2/actions/allowed-client.js).
  */
 const { checkClient, clientIdOf } = require('../src/commerce-backend-ui-2/actions/allowed-client')
-const { tokenFor, authed } = require('./helpers')
+const { tokenFor, authed, bundle } = require('./helpers')
 
-const withHeader = (authorization, extra = {}) => ({ ALLOWED_CLIENT_IDS: 'client-a', __ow_headers: { authorization }, ...extra })
+// The allowlist is built into the bundle, not read from params; bundle() sets it the way the DefinePlugin does.
+beforeEach(() => bundle())
+
+const withHeader = (authorization, extra = {}) => ({ __ow_headers: { authorization }, ...extra })
 
 test('an allowed client passes (null: nothing to return)', () => {
   expect(checkClient(authed('client-a'))).toBeNull()
 })
 
 test('the allowlist is comma-separated and trimmed, and the match is exact', () => {
-  const list = ' client-a , client-b,,'
-  expect(checkClient(authed('client-b', { ALLOWED_CLIENT_IDS: list }))).toBeNull()
-  expect(checkClient(authed('client-a', { ALLOWED_CLIENT_IDS: list }))).toBeNull()
-  expect(checkClient(authed('client', { ALLOWED_CLIENT_IDS: list })).statusCode).toBe(403)
-  expect(checkClient(authed('CLIENT-A', { ALLOWED_CLIENT_IDS: list })).statusCode).toBe(403)
+  bundle({ allowed: ' client-a , client-b,,' })
+  expect(checkClient(authed('client-b'))).toBeNull()
+  expect(checkClient(authed('client-a'))).toBeNull()
+  expect(checkClient(authed('client')).statusCode).toBe(403)
+  expect(checkClient(authed('CLIENT-A')).statusCode).toBe(403)
 })
 
 test('another client is refused with 403', () => {
@@ -24,7 +27,8 @@ test('another client is refused with 403', () => {
 
 test('an unset, empty or blank allowlist refuses everyone with a 500 config error (fail closed)', () => {
   for (const v of [undefined, '', ' , ,']) {
-    expect(checkClient(authed('client-a', { ALLOWED_CLIENT_IDS: v }))).toEqual({ statusCode: 500, body: { error: 'ALLOWED_CLIENT_IDS is not set' } })
+    if (v === undefined) { delete global.__ALLOWED_CLIENT_IDS__ } else { bundle({ allowed: v }) } // undefined: not built at all
+    expect(checkClient(authed('client-a'))).toEqual({ statusCode: 500, body: { error: 'ALLOWED_CLIENT_IDS is not set' } })
   }
 })
 
@@ -32,7 +36,7 @@ test('a missing or garbled token is refused with 401', () => {
   const good = tokenFor({ client_id: 'client-a' })
   const bad = [
     {}, // no headers at all
-    { ALLOWED_CLIENT_IDS: 'client-a', __ow_headers: {} },
+    { __ow_headers: {} },
     withHeader(undefined),
     withHeader(''),
     withHeader('Bearer'),
@@ -66,8 +70,10 @@ test('a refusal is logged at warn level with the client_id and never the token',
 
   const other = authed('client-x')
   expect(checkClient(other, logger).statusCode).toBe(403)
-  const unset = authed('client-y', { ALLOWED_CLIENT_IDS: '' })
+  const unset = authed('client-y')
+  bundle({ allowed: '' })
   expect(checkClient(unset, logger).statusCode).toBe(500)
+  bundle()
   expect(checkClient(authed('client-a'), logger)).toBeNull()
   expect(checkClient({}, logger).statusCode).toBe(401)
 
@@ -76,4 +82,12 @@ test('a refusal is logged at warn level with the client_id and never the token',
     const token = p.__ow_headers.authorization.replace(/^Bearer\s+/i, '')
     for (const m of warns) expect(m).not.toContain(token)
   }
+})
+
+test('an ALLOWED_CLIENT_IDS in the request params cannot widen the allowlist (an override is possible with require-adobe-auth)', () => {
+  const widened = { ALLOWED_CLIENT_IDS: 'client-x,client-a', allowedClientIds: 'client-x', __ow_headers: authed('client-x').__ow_headers }
+  expect(checkClient(widened)).toEqual({ statusCode: 403, body: { error: 'forbidden' } })
+  // and it cannot revive an empty (fail-closed) build either
+  bundle({ allowed: '' })
+  expect(checkClient({ ...widened, ALLOWED_CLIENT_IDS: 'client-x' }).statusCode).toBe(500)
 })

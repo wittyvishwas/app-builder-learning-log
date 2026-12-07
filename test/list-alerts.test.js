@@ -12,9 +12,10 @@ jest.mock('@adobe/aio-sdk', () => ({
   }
 }))
 
-const { fakeDb, authed } = require('./helpers')
+const { fakeDb, authed, bundle } = require('./helpers')
 const { main: rawMain } = require('../src/commerce-backend-ui-2/actions/list-alerts')
 // Every call comes from the allowed client; the 403 test below calls rawMain with another one.
+beforeEach(() => bundle())
 const main = p => rawMain({ ...authed(), ...p })
 
 const row = (order, at, extra = {}) => ({ order, status: 'pending_payment', created_at: '2027-01-07 08:00:00', at, handled: false, ...extra })
@@ -67,4 +68,11 @@ test('a token from a client that is not on the allowlist is refused with 403, be
   const res = await rawMain({ ...authed('client-b'), ...{} })
   expect(res).toEqual({ statusCode: 403, body: { error: 'forbidden' } })
   expect(mockDb.calls.init).toEqual([])
+})
+
+test('a request-supplied ALLOWED_CLIENT_IDS cannot let another client in, and an empty build fails closed', async () => {
+  const other = { ...authed('client-b'), ALLOWED_CLIENT_IDS: 'client-a,client-b', ...{} }
+  expect((await rawMain(other)).statusCode).toBe(403)
+  bundle({ allowed: '' })
+  expect(await rawMain({ ...authed(), ALLOWED_CLIENT_IDS: 'client-a', ...{} })).toEqual({ statusCode: 500, body: { error: 'ALLOWED_CLIENT_IDS is not set' } })
 })

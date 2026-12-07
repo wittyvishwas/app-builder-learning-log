@@ -16,13 +16,15 @@ jest.mock('@adobe/aio-sdk', () => ({
   }
 }))
 
-const { fakeDb, authed } = require('./helpers')
+const { fakeDb, authed, bundle } = require('./helpers')
 const { main: rawMain } = require('../src/commerce-backend-ui-2/actions/retry-delivery')
 // Every call comes from the allowed client; the 403 test below calls rawMain with another one.
+beforeEach(() => bundle())
 const main = p => rawMain({ ...authed(), ...p })
 const { main: retryRun } = require('../actions/export-order-retry')
 
-const params = { COMMERCE_BASE_URL: 'https://shop.example/', COMMERCE_TOKEN: 'ctok' }
+// COMMERCE_BASE_URL is built into the bundle (bundle() in beforeEach), not a param; the token is still an input.
+const params = { COMMERCE_TOKEN: 'ctok' }
 const rows = () => mockDb.data.get('export_runs')
 const row = n => rows().find(r => r.order === n)
 
@@ -132,7 +134,8 @@ test('a Commerce timeout gives 502 and the row stays dead', async () => {
 test('the base URL works without a trailing slash', async () => {
   rows().push(dead())
   commerce(200)
-  await main({ ...params, COMMERCE_BASE_URL: 'https://shop.example', order: '000000301' })
+  bundle({ base: 'https://shop.example' })
+  await main({ ...params, order: '000000301' })
   expect(global.fetch.mock.calls[0][0].startsWith('https://shop.example/rest/V1/orders?')).toBe(true)
 })
 
@@ -234,4 +237,30 @@ test('a token from a client that is not on the allowlist is refused with 403, be
   const res = await rawMain({ ...authed('client-b'), ...{ order: '000000101' } })
   expect(res).toEqual({ statusCode: 403, body: { error: 'forbidden' } })
   expect(mockDb.calls.init).toEqual([])
+})
+
+test('a COMMERCE_BASE_URL in the request params is ignored: the fetch goes to the built-in host with the token', async () => {
+  rows().push(dead())
+  commerce(200)
+  await main({ ...params, COMMERCE_BASE_URL: 'https://evil.example', commerceBaseUrl: 'https://evil.example', order: '000000301' })
+  expect(global.fetch).toHaveBeenCalledTimes(1)
+  expect(new URL(global.fetch.mock.calls[0][0]).host).toBe('shop.example')
+  expect(global.fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer ctok')
+})
+
+test('without a built-in Commerce base a dead row answers 500 without detail, nothing is fetched, the row stays dead', async () => {
+  rows().push(dead())
+  bundle({ base: '' })
+  global.fetch = jest.fn()
+  const res = await main({ ...params, COMMERCE_BASE_URL: 'https://evil.example', order: '000000301' })
+  expect(res).toEqual({ statusCode: 500, body: { error: 'internal error' } })
+  expect(global.fetch).not.toHaveBeenCalled()
+  expect(row('000000301')).toEqual(dead())
+  expect(mockDb.calls.close).toBe(1)
+})
+
+test('without a built-in Commerce base a retry row (which needs no Commerce) is still queued', async () => {
+  rows().push({ order: '000000301', status: 'retry', attempts: 1, nextAt: '2099-01-01T00:00:00.000Z' })
+  bundle({ base: '' })
+  expect((await main({ ...params, order: '000000301' })).statusCode).toBe(200)
 })
