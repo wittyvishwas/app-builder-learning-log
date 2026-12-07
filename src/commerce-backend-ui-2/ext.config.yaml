@@ -5,8 +5,9 @@
 # ALLOWED_CLIENT_IDS and COMMERCE_BASE_URL are NOT inputs: they are compiled into the bundle from .env at build time
 # (actions/webpack-config.cjs DefinePlugin, read through actions/build-config.js). Adobe documents that with
 # require-adobe-auth a request can override inputs and `final` has no effect, so a caller could replace an input.
-# Proven on Stage: the actions run with require-adobe-auth and the allowlist as an input. Inferred from Adobe's docs, not
-# yet tested on Stage: that a request param really overrides an input, and that the bundled values reach the build.
+# Proven on Stage: the actions run with require-adobe-auth and the allowlist as an input. Verified by a local
+# `aio app build`: both values land in all four action bundles. Inferred from Adobe's docs, not yet tested on Stage: that
+# a request param really overrides an input, and that the deployed bundle behaves the same.
 # COMMERCE_TOKEN (retry-delivery) stays an input; an overridden token can only go to the built-in Commerce host.
 web: web-src
 # The [pre-app-build] hooks are auto-generated. Do not remove or manually edit.

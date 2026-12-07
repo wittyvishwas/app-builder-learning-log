@@ -50,6 +50,15 @@ test('retry-delivery keeps COMMERCE_TOKEN as its only Commerce input (a dead row
   expect(stuck['retry-delivery'].inputs).toMatchObject({ COMMERCE_TOKEN: '$COMMERCE_TOKEN' })
 })
 
+// The config's plugin applies a DefinePlugin taken from the compiler (compiler.webpack): the definitions it builds.
+function definitionsFor (cfgPath) {
+  jest.resetModules() // jest has its own module registry: the config reads process.env when it is applied
+  let captured
+  const compiler = { webpack: { DefinePlugin: class { constructor (d) { captured = d } apply () {} } } }
+  require(cfgPath).plugins.forEach(p => p.apply(compiler))
+  return captured
+}
+
 test('the allowlist and the Commerce base URL are built into the actions from .env by a webpack DefinePlugin', () => {
   const cfgPath = path.join(root, v2Dir, 'actions/webpack-config.cjs')
   expect(fs.existsSync(cfgPath)).toBe(true)
@@ -57,18 +66,14 @@ test('the allowlist and the Commerce base URL are built into the actions from .e
   process.env.ALLOWED_CLIENT_IDS = 'client-a,client-b'
   process.env.COMMERCE_BASE_URL = 'https://shop.example'
   try {
-    jest.resetModules() // jest has its own module registry: the config reads process.env when it is loaded
-    const cfg = require(cfgPath)
-    const define = cfg.plugins.find(p => p.constructor.name === 'DefinePlugin')
-    expect(define.definitions).toEqual({
+    expect(definitionsFor(cfgPath)).toEqual({
       __ALLOWED_CLIENT_IDS__: '"client-a,client-b"',
       __COMMERCE_BASE_URL__: '"https://shop.example"'
     })
     // Unset in .env: an empty string, so the actions fail closed.
     delete process.env.ALLOWED_CLIENT_IDS
     delete process.env.COMMERCE_BASE_URL
-    jest.resetModules()
-    expect(require(cfgPath).plugins[0].definitions).toEqual({ __ALLOWED_CLIENT_IDS__: '""', __COMMERCE_BASE_URL__: '""' })
+    expect(definitionsFor(cfgPath)).toEqual({ __ALLOWED_CLIENT_IDS__: '""', __COMMERCE_BASE_URL__: '""' })
   } finally {
     for (const [k, v] of [['ALLOWED_CLIENT_IDS', saved.a], ['COMMERCE_BASE_URL', saved.c]]) {
       if (v === undefined) delete process.env[k]; else process.env[k] = v
@@ -76,6 +81,43 @@ test('the allowlist and the Commerce base URL are built into the actions from .e
     jest.resetModules()
   }
 })
+
+test('the config really compiles list-alerts and retry-delivery with the .env values in the bundle', async () => {
+  const os = require('os')
+  const cfgPath = path.join(root, v2Dir, 'actions/webpack-config.cjs')
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'ep9-bundle-'))
+  const saved = { a: process.env.ALLOWED_CLIENT_IDS, c: process.env.COMMERCE_BASE_URL }
+  process.env.ALLOWED_CLIENT_IDS = 'marker-client-xyz'
+  process.env.COMMERCE_BASE_URL = 'https://marker-shop.example'
+  try {
+    jest.resetModules()
+    const webpack = require('webpack')
+    const base = require(cfgPath)
+    for (const name of ['list-alerts', 'retry-delivery']) {
+      // What aio-lib-runtime does with the config: entry, node target, commonjs2 output.
+      const config = {
+        ...base,
+        entry: [path.join(root, v2Dir, 'actions', name, 'index.js')],
+        target: 'node',
+        mode: 'production',
+        optimization: { minimize: false },
+        output: { path: out, filename: `${name}.js`, libraryTarget: 'commonjs2' },
+        resolve: { ...base.resolve, extensions: [...base.resolve.extensions, '.js', '.json'] }
+      }
+      const stats = await new Promise((resolve, reject) => webpack(config, (e, s) => (e ? reject(e) : resolve(s))))
+      expect(stats.hasErrors() ? stats.toString() : '').toBe('')
+      const code = fs.readFileSync(path.join(out, `${name}.js`), 'utf8')
+      expect(code).toContain('marker-client-xyz')
+      if (name === 'retry-delivery') expect(code).toContain('https://marker-shop.example')
+    }
+  } finally {
+    for (const [k, v] of [['ALLOWED_CLIENT_IDS', saved.a], ['COMMERCE_BASE_URL', saved.c]]) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v
+    }
+    fs.rmSync(out, { recursive: true, force: true })
+    jest.resetModules()
+  }
+}, 60000)
 
 test('the ops/stuck-orders job keeps include-ims-credentials (it writes stuck_alerts)', () => {
   const app = load('app.config.yaml')

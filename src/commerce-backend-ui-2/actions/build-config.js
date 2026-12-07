@@ -16,7 +16,8 @@
  * Under jest there is no DefinePlugin, so the identifiers are undefined and both getters return ''. Tests set the
  * values the same way the bundler does: `global.__ALLOWED_CLIENT_IDS__ = 'client-a'` (see `bundle()` in test/helpers.js).
  * The getters read the identifier on every call, so a test can change it between calls.
- * Not proven on a deployed Stage workspace yet: Adobe documents the param override, we have not run it there.
+ * Verified by a local `aio app build` (both values are in all four bundles). Not tested on Stage yet: Adobe documents the
+ * param override, we have not run it there.
  */
 
 // The comma-separated allowlist as built, or '' when it was not defined at build time.

@@ -19,6 +19,8 @@ async function main (params) {
   if (denied) return denied
   let client
   try {
+    // Params go in whole: a caller can pass their own clientId/clientSecret, which only gets a token for their own technical
+    // account. The DB namespace comes from __OW_NAMESPACE, not from params, and the allowlist check above runs first.
     const token = await Core.AuthClient.generateAccessToken(params)
     // The region must match the provisioned one (app.config.yaml: database.region).
     const db = await libDb.init({ token: token.access_token, region: 'emea' })
