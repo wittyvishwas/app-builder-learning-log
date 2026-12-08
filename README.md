@@ -308,7 +308,7 @@ After you change either value in `.env`, run `aio app deploy` again. If `ALLOWED
 
 The generated App Management actions in `src/commerce-extensibility-1/` also use `require-adobe-auth`. Their only input is `LOG_LEVEL`, and they still carry `final: true`; this repo does not change them.
 
-Use the tag for this fix, which is newer than `ep9-admin-ui-sdk-v2.1` (the owner names it when it is created). Older tags still have the old pattern with `final: true`: `ep9-admin-ui-sdk-v2`, `ep9-admin-ui-sdk-v2.1` and `ep11-local-testing` (allowlist, Commerce URL and token as inputs), and `ep10-port-a-module` (Commerce URL and token as inputs, no allowlist).
+Use the tag for this fix, `ep9-admin-ui-sdk-v2.2`, or later. Older tags still have the old pattern with `final: true`: `ep9-admin-ui-sdk-v2`, `ep9-admin-ui-sdk-v2.1` and `ep11-local-testing` (allowlist, Commerce URL and token as inputs), and `ep10-port-a-module` (Commerce URL and token as inputs, no allowlist).
 
 ## Test helper: fake ERP
 
