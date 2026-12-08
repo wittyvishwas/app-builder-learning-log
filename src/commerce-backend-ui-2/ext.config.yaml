@@ -4,10 +4,10 @@
 # token's client_id against ALLOWED_CLIENT_IDS (.env, comma-separated; empty refuses every call).
 # ALLOWED_CLIENT_IDS and COMMERCE_BASE_URL are NOT inputs: they are compiled into the bundle from .env at build time
 # (actions/webpack-config.cjs DefinePlugin, read through actions/build-config.js). Adobe documents that with
-# require-adobe-auth `final` has no effect; we read that as: a request param may override an input (not tested).
-# Proven on Stage: the actions run with require-adobe-auth and the allowlist as an input. Verified by a local
-# `aio app build`: both values land in all four action bundles. Inferred from Adobe's docs, not yet tested on Stage: that
-# a request param really overrides an input, and that the deployed bundle behaves the same.
+# require-adobe-auth `final` has no effect, and a request param does override an input
+# (Stage, 2026-12-08: list-alerts at ep9-admin-ui-sdk-v2.1 answered 200 to ?ALLOWED_CLIENT_IDS=<own client_id>).
+# Verified by a local `aio app build` (both values land in all four action bundles) and on Stage: after deploying this
+# version, list-alerts answered 403 to the same call with and without ?ALLOWED_CLIENT_IDS=<own client_id>.
 # COMMERCE_TOKEN (retry-delivery) stays an input; an overridden token can only go to the built-in Commerce host.
 web: web-src
 # The [pre-app-build] hooks are auto-generated. Do not remove or manually edit.

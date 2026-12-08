@@ -3,8 +3,8 @@
  * v1 has no per-action permissions, and any valid Adobe token of the org passes require-adobe-auth. So the action also
  * checks the token's `client_id` (the app that asked for the token) against the allowlist built into the bundle
  * (ALLOWED_CLIENT_IDS in .env, comma-separated, see ./build-config.js). It is not read from params: with
- * `require-adobe-auth: true` Adobe documents that `final` has no effect ("Known issue 1"); we read that as: a request
- * param may override an input (not tested). So a request-supplied ALLOWED_CLIENT_IDS is ignored. Call it first in each action:
+ * `require-adobe-auth: true` Adobe documents that `final` has no effect ("Known issue 1"); a request param does
+ * override an input (shown on Stage, 2026-12-08). So a request-supplied ALLOWED_CLIENT_IDS is ignored. Call it first in each action:
  *   const denied = checkClient(params); if (denied) return denied
  * Answers: 401 token missing or unreadable, 500 allowlist empty (fails closed: nothing is allowed), 403 other client.
  * The token's signature is NOT verified here: require-adobe-auth already validated the token before the action ran.

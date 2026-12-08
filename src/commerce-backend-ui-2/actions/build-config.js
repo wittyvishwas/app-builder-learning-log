@@ -1,8 +1,8 @@
 /*
  * Ep 9: the two non-secret settings of the four Admin UI actions, compiled into the bundle at build time.
  *
- * Why not inputs: with `require-adobe-auth: true` Adobe documents that `final: true` has no effect; we read that as: a caller's
- * request params may override an action input (not tested) (https://developer.adobe.com/app-builder/docs/guides/app_builder_guides/security/,
+ * Why not inputs: with `require-adobe-auth: true` Adobe documents that `final: true` has no effect; a caller's request params
+ * do override an action input (Stage, 2026-12-08: list-alerts at ep9-admin-ui-sdk-v2.1 answered 200 to ?ALLOWED_CLIENT_IDS=<own client_id>) (https://developer.adobe.com/app-builder/docs/guides/app_builder_guides/security/,
  * "Known issue 1"). An allowlist or Commerce URL read from params could then be replaced by the caller. A value built
  * into the bundle cannot be reached from a request.
  *
@@ -16,8 +16,8 @@
  * Under jest there is no DefinePlugin, so the identifiers are undefined and both getters return ''. Tests set the
  * values the same way the bundler does: `global.__ALLOWED_CLIENT_IDS__ = 'client-a'` (see `bundle()` in test/helpers.js).
  * The getters read the identifier on every call, so a test can change it between calls.
- * Verified by a local `aio app build` (both values are in all four bundles). Not tested on Stage yet: the param override is our
- * reading of Adobe's note, we have not run it there.
+ * Verified by a local `aio app build` (both values are in all four bundles). On Stage (2026-12-08) the deployed list-alerts
+ * refused a request-supplied ALLOWED_CLIENT_IDS with 403.
  */
 
 // The comma-separated allowlist as built, or '' when it was not defined at build time.
