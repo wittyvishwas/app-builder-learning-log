@@ -46,3 +46,25 @@ runtimeManifest:
             include-ims-credentials: true
           limits:
             timeout: 600000
+    cart:
+      actions:
+        check-sku:
+          function: actions/cart/check-sku/index.js
+          runtime: nodejs:24
+          web: 'yes'
+          annotations:
+            require-adobe-auth: true
+            final: true
+    events:
+      actions:
+        order-placed:
+          function: actions/events/order-placed/index.js
+          runtime: nodejs:24
+          web: 'no'
+          inputs:
+            LOG_LEVEL: info
+            ERP_API_URL: $ERP_API_URL
+            ERP_API_KEY: $ERP_API_KEY
+          annotations:
+            include-ims-credentials: true
+            final: true
