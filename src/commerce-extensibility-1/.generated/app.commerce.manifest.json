@@ -7,11 +7,67 @@
       "pageTitle": "Stuck orders"
     }
   },
+  "eventing": {
+    "commerce": [
+      {
+        "events": [
+          {
+            "description": "Starts the export of a new order",
+            "fields": [
+              {
+                "name": "order.increment_id"
+              },
+              {
+                "name": "order.grand_total"
+              }
+            ],
+            "label": "Order placed",
+            "name": "observer.sales_order_place_after",
+            "priority": true,
+            "runtimeActions": [
+              "events/order-placed"
+            ]
+          }
+        ],
+        "provider": {
+          "description": "Order events for the export",
+          "key": "stuck-orders-orders",
+          "label": "Stuck orders: order events"
+        }
+      }
+    ]
+  },
   "metadata": {
     "description": "Open stuck-order alerts and export deliveries",
     "displayName": "Stuck orders",
     "id": "stuck-orders",
     "upgradeMode": "manual",
-    "version": "1.0.0"
-  }
+    "version": "1.1.0"
+  },
+  "webhooks": [
+    {
+      "category": "validation",
+      "description": "Refuses products this shop may not sell",
+      "label": "Restricted SKU check",
+      "requireAdobeAuth": true,
+      "runtimeAction": "cart/check-sku",
+      "webhook": {
+        "batch_name": "cart_rules",
+        "fallback_error_message": "We couldn't check this item. Please try again.",
+        "fields": [
+          {
+            "name": "product.sku",
+            "source": "data.quote_item.sku"
+          }
+        ],
+        "hook_name": "restricted_sku",
+        "method": "POST",
+        "required": false,
+        "soft_timeout": 500,
+        "timeout": 2000,
+        "webhook_method": "observer.sales_quote_add_item",
+        "webhook_type": "before"
+      }
+    }
+  ]
 }
