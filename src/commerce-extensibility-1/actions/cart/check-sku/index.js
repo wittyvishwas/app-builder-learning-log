@@ -6,6 +6,10 @@ async function main (params) {
   const op = RESTRICTED.has(sku)
     ? { op: 'exception', message: "This item can't be added to your cart." }
     : { op: 'success' }
-  return { statusCode: 200, body: JSON.stringify(op) }
+  return {
+    statusCode: 200,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(op)
+  }
 }
 exports.main = main
