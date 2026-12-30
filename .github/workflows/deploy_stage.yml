@@ -9,6 +9,8 @@ concurrency:
 jobs:
   deploy:
     name: Deploy to Stage
+    # Off by default: skipped until the repository variable DEPLOY_ENABLED is set to true.
+    if: vars.DEPLOY_ENABLED == 'true'
     runs-on: ${{ matrix.os }}
     environment: stage
     strategy:

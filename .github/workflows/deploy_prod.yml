@@ -8,6 +8,8 @@ concurrency:
 jobs:
   deploy:
     name: Deploy to Prod
+    # Off by default: skipped until the repository variable DEPLOY_ENABLED is set to true.
+    if: vars.DEPLOY_ENABLED == 'true'
     runs-on: ${{ matrix.os }}
     environment: production
     strategy:
