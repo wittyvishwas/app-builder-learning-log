@@ -1,0 +1,80 @@
+name: AIO App CI
+
+on:
+  push:
+    branches:
+      - main
+concurrency:
+  group: deploy-stage
+jobs:
+  deploy:
+    name: Deploy to Stage
+    # Off by default: skipped until the repository variable DEPLOY_ENABLED is set to true.
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ${{ matrix.os }}
+    environment: stage
+    strategy:
+      max-parallel: 1
+      matrix:
+        node-version: ['24']
+        os: [ubuntu-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: npm install
+        run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Setup CLI
+        uses: adobe/aio-cli-setup-action@1.3.0
+        with:
+          os: ${{ matrix.os }}
+          version: 12.x.x
+      - name: Auth
+        uses: adobe/aio-apps-action@4.1.0
+        with:
+          os: ${{ matrix.os }}
+          command: oauth_sts
+          CLIENTID: ${{ secrets.CLIENTID }}
+          CLIENTSECRET: ${{ secrets.CLIENTSECRET }}
+          TECHNICALACCOUNTID: ${{ secrets.TECHNICALACCID }}
+          TECHNICALACCOUNTEMAIL: ${{ secrets.TECHNICALACCEMAIL }}
+          IMSORGID: ${{ secrets.IMSORGID }}
+          SCOPES: ${{ secrets.SCOPES }}
+      - name: Build
+        env:
+          AIO_RUNTIME_NAMESPACE: ${{ secrets.AIO_RUNTIME_NAMESPACE }}
+          ALLOWED_CLIENT_IDS: ${{ secrets.ALLOWED_CLIENT_IDS }}
+          COMMERCE_BASE_URL: ${{ secrets.COMMERCE_BASE_URL }}
+        uses: adobe/aio-apps-action@4.1.0
+        with:
+          os: ${{ matrix.os }}
+          command: build
+      - name: Deploy
+        env:
+          AIO_RUNTIME_NAMESPACE: ${{ secrets.AIO_RUNTIME_NAMESPACE }}
+          AIO_RUNTIME_AUTH: ${{ secrets.AIO_RUNTIME_AUTH }}
+          AIO_PROJECT_ID: ${{ secrets.AIO_PROJECT_ID }}
+          AIO_PROJECT_NAME: ${{ secrets.AIO_PROJECT_NAME }}
+          AIO_PROJECT_ORG_ID: ${{ secrets.AIO_PROJECT_ORG_ID }}
+          AIO_PROJECT_WORKSPACE_ID: ${{ secrets.AIO_PROJECT_WORKSPACE_ID }}
+          AIO_PROJECT_WORKSPACE_NAME: ${{ secrets.AIO_PROJECT_WORKSPACE_NAME }}
+          AIO_PROJECT_WORKSPACE_DETAILS_SERVICES: ${{ secrets.AIO_PROJECT_WORKSPACE_DETAILS_SERVICES }}
+          ERP_API_URL: ${{ secrets.ERP_API_URL }}
+          ERP_API_KEY: ${{ secrets.ERP_API_KEY }}
+          COMMERCE_BASE_URL: ${{ secrets.COMMERCE_BASE_URL }}
+          COMMERCE_TOKEN: ${{ secrets.COMMERCE_TOKEN }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          PUBLIC_KEY: ${{ secrets.PUBLIC_KEY }}
+          RESTRICTED_SKUS: ${{ secrets.RESTRICTED_SKUS }}
+          FAKE_ERP_API_KEY: ${{ secrets.FAKE_ERP_API_KEY }}
+          FAKE_REVIEWS_API_KEY: ${{ secrets.FAKE_REVIEWS_API_KEY }}
+          ALLOWED_CLIENT_IDS: ${{ secrets.ALLOWED_CLIENT_IDS }}
+        uses: adobe/aio-apps-action@4.1.0
+        with:
+          os: ${{ matrix.os }}
+          command: deploy
